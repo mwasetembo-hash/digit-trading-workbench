@@ -1,7 +1,6 @@
 # Tasks
-- [ ] Add one-tap +0.5 / -0.5 concurrent barrier batches with independent confirmed results, and rename the app.
-- [ ] Coordinate double-order dispatch and expiry, and test paired execution.
-- [x] Add a live mining-style console and demo-only strategy comparison.
-- [x] Enforce adjustable balance-based stake protection without weakening confirmation rules.
-- [x] Verify risk rules, real-result accounting, and console controls (27 tests and browser checks).
-- [ ] Verify a real Deriv demo order and settlement — blocked by no connected Deriv account in the test browser.
+- [x] Merge Digit Studio (digit-tide) and trading terminal (click-trade) into one app.
+- [x] Remove paper trading; trade only on Deriv demo or real accounts.
+- [x] Use App ID 34ARk0NOmxpaMAqV6Bwgg with the new Deriv API; auto-connect and auto-reconnect.
+- [x] Clear all type, lint and test errors/warnings.
+- [ ] Verify a real Deriv demo order and settlement — blocked: needs the user's Deriv Personal Access Token in the browser.
