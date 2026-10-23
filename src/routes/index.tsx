@@ -659,6 +659,7 @@ function Dashboard() {
         setBusy(false);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads latest values via refs on purpose
     [
       account,
       duration,
@@ -932,6 +933,7 @@ function Dashboard() {
       return;
     }
     placeTrade(both ? "both" : sig.side, amt).then(onDone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads latest values via refs on purpose
   }, [
     auto,
     busy,

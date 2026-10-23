@@ -106,7 +106,8 @@ export class DerivClient {
         if (id && this.pending.has(id)) {
           const p = this.pending.get(id)!;
           this.pending.delete(id);
-          msg.error ? p.reject(new Error(msg.error.message)) : p.resolve(msg);
+          if (msg.error) p.reject(new Error(msg.error.message));
+          else p.resolve(msg);
         }
         const set = this.subs.get(msg.msg_type);
         if (set && !msg.error) set.forEach((h) => h(msg));
