@@ -19,7 +19,8 @@ export const Route = createFileRoute("/api/diagnose")({
 
         // Provider chain: Lovable AI Gateway → direct OpenAI → xAI (OpenAI-compatible).
         let runId: string | undefined;
-        const chain: { id: string; provider: ReturnType<typeof createOpenAI>; model: string }[] = [];
+        const chain: { id: string; provider: ReturnType<typeof createOpenAI>; model: string }[] =
+          [];
         const gatewayKey = process.env["LOVABLE_API_KEY"];
         if (gatewayKey) {
           const provider = createOpenAI({
@@ -30,8 +31,13 @@ export const Route = createFileRoute("/api/diagnose")({
               const res = await fetch(input, init);
               runId ??= res.headers.get(RUN) ?? undefined;
               if (!res.ok) {
-                const msg = await res.clone().text().catch(() => "");
-                throw Object.assign(new Error(msg || `AI error ${res.status}`), { status: res.status });
+                const msg = await res
+                  .clone()
+                  .text()
+                  .catch(() => "");
+                throw Object.assign(new Error(msg || `AI error ${res.status}`), {
+                  status: res.status,
+                });
               }
               return res;
             },

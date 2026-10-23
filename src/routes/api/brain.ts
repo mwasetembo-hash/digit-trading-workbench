@@ -10,20 +10,71 @@ SIGNAL: <SIDE_A|SIDE_B|WAIT>
 CONFIDENCE: <0-100>
 Then 4-8 short bullet points of reasoning, ending with the main risk. Be honest: say WAIT when there is no edge.`;
 
-type Body = { snapshot?: unknown; provider?: ProviderId | "auto"; keys?: Record<string, string>; models?: Record<string, string> };
+type Body = {
+  snapshot?: unknown;
+  provider?: ProviderId | "auto";
+  keys?: Record<string, string>;
+  models?: Record<string, string>;
+};
 
 async function forexContext(pair: string, keys: Record<string, string>) {
   const k = (n: string) => process.env[n] || keys[n];
-  const base = pair.slice(0, 3), quote = pair.slice(3, 6);
+  const base = pair.slice(0, 3),
+    quote = pair.slice(3, 6);
   const tries: [string, () => Promise<string | null>][] = [
-    ["TWELVE_DATA_KEY", async () => { const r = await fetch(`https://api.twelvedata.com/quote?symbol=${base}/${quote}&apikey=${k("TWELVE_DATA_KEY")}`); const j: any = await r.json(); return j.close ? `TwelveData daily: open ${j.open} high ${j.high} low ${j.low} close ${j.close} change ${j.percent_change}%` : null; }],
-    ["ALPHA_VANTAGE_KEY", async () => { const r = await fetch(`https://www.alphavantage.co/query?function=CURRENCY_EXCHANGE_RATE&from_currency=${base}&to_currency=${quote}&apikey=${k("ALPHA_VANTAGE_KEY")}`); const j: any = await r.json(); const x = j["Realtime Currency Exchange Rate"]; return x ? `AlphaVantage rate ${x["5. Exchange Rate"]} bid ${x["8. Bid Price"]} ask ${x["9. Ask Price"]}` : null; }],
-    ["FCS_API_KEY", async () => { const r = await fetch(`https://fcsapi.com/api-v3/forex/latest?symbol=${base}/${quote}&access_key=${k("FCS_API_KEY")}`); const j: any = await r.json(); const x = j.response?.[0]; return x ? `FCS: open ${x.o} high ${x.h} low ${x.l} close ${x.c} change ${x.cp}` : null; }],
-    ["EXCHANGE_RATE_KEY", async () => { const r = await fetch(`https://v6.exchangerate-api.com/v6/${k("EXCHANGE_RATE_KEY")}/pair/${base}/${quote}`); const j: any = await r.json(); return j.conversion_rate ? `ExchangeRate-API reference rate ${j.conversion_rate}` : null; }],
+    [
+      "TWELVE_DATA_KEY",
+      async () => {
+        const r = await fetch(
+          `https://api.twelvedata.com/quote?symbol=${base}/${quote}&apikey=${k("TWELVE_DATA_KEY")}`,
+        );
+        const j: any = await r.json();
+        return j.close
+          ? `TwelveData daily: open ${j.open} high ${j.high} low ${j.low} close ${j.close} change ${j.percent_change}%`
+          : null;
+      },
+    ],
+    [
+      "ALPHA_VANTAGE_KEY",
+      async () => {
+        const r = await fetch(
+          `https://www.alphavantage.co/query?function=CURRENCY_EXCHANGE_RATE&from_currency=${base}&to_currency=${quote}&apikey=${k("ALPHA_VANTAGE_KEY")}`,
+        );
+        const j: any = await r.json();
+        const x = j["Realtime Currency Exchange Rate"];
+        return x
+          ? `AlphaVantage rate ${x["5. Exchange Rate"]} bid ${x["8. Bid Price"]} ask ${x["9. Ask Price"]}`
+          : null;
+      },
+    ],
+    [
+      "FCS_API_KEY",
+      async () => {
+        const r = await fetch(
+          `https://fcsapi.com/api-v3/forex/latest?symbol=${base}/${quote}&access_key=${k("FCS_API_KEY")}`,
+        );
+        const j: any = await r.json();
+        const x = j.response?.[0];
+        return x ? `FCS: open ${x.o} high ${x.h} low ${x.l} close ${x.c} change ${x.cp}` : null;
+      },
+    ],
+    [
+      "EXCHANGE_RATE_KEY",
+      async () => {
+        const r = await fetch(
+          `https://v6.exchangerate-api.com/v6/${k("EXCHANGE_RATE_KEY")}/pair/${base}/${quote}`,
+        );
+        const j: any = await r.json();
+        return j.conversion_rate ? `ExchangeRate-API reference rate ${j.conversion_rate}` : null;
+      },
+    ],
   ];
   for (const [name, fn] of tries) {
     if (!k(name)) continue;
-    try { const v = await fn(); if (v) return v; } catch {}
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch {}
   }
   return null;
 }
@@ -49,24 +100,52 @@ export const Route = createFileRoute("/api/brain")({
           if (fx) prompt += `\nExternal forex data: ${fx}`;
         }
 
-        const order = body.provider && body.provider !== "auto" ? PROVIDERS.filter((p) => p.id === body.provider) : PROVIDERS;
+        const order =
+          body.provider && body.provider !== "auto"
+            ? PROVIDERS.filter((p) => p.id === body.provider)
+            : PROVIDERS;
         const errors: string[] = [];
         for (const p of order) {
           const key = process.env[p.env] || keys[p.env];
-          if (!key) { if (body.provider === p.id) errors.push(`${p.label}: no key configured`); continue; }
+          if (!key) {
+            if (body.provider === p.id) errors.push(`${p.label}: no key configured`);
+            continue;
+          }
           const model = body.models?.[p.id] || p.model;
           try {
             let text: string;
             if (p.id === "lovable") {
-              const provider = createOpenAI({ baseURL: p.baseURL, apiKey: key, headers: { "Lovable-API-Key": key, "X-Lovable-AIG-SDK": "vercel-ai-sdk" } });
+              const provider = createOpenAI({
+                baseURL: p.baseURL,
+                apiKey: key,
+                headers: { "Lovable-API-Key": key, "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
+              });
               const r = streamText({
-                model: provider.responses(model), system: SYSTEM, prompt, abortSignal: request.signal, maxRetries: 1,
-                providerOptions: { openai: { forceReasoning: true, reasoningEffort: "low", reasoningSummary: "auto", store: false, include: ["reasoning.encrypted_content"] } },
+                model: provider.responses(model),
+                system: SYSTEM,
+                prompt,
+                abortSignal: request.signal,
+                maxRetries: 1,
+                providerOptions: {
+                  openai: {
+                    forceReasoning: true,
+                    reasoningEffort: "low",
+                    reasoningSummary: "auto",
+                    store: false,
+                    include: ["reasoning.encrypted_content"],
+                  },
+                },
               });
               text = await r.text;
             } else {
               const provider = createOpenAI({ baseURL: p.baseURL, apiKey: key });
-              const r = streamText({ model: provider.chat(model), system: SYSTEM, prompt, abortSignal: request.signal, maxRetries: 1 });
+              const r = streamText({
+                model: provider.chat(model),
+                system: SYSTEM,
+                prompt,
+                abortSignal: request.signal,
+                maxRetries: 1,
+              });
               text = await r.text;
             }
             if (!text.trim()) throw new Error("empty reply");
@@ -75,7 +154,14 @@ export const Route = createFileRoute("/api/brain")({
             errors.push(`${p.label}: ${String(e?.message ?? e).slice(0, 200)}`);
           }
         }
-        return Response.json({ error: errors.length ? errors.join("\n") : "No AI provider has a key. Add one in the Brain settings." }, { status: 502 });
+        return Response.json(
+          {
+            error: errors.length
+              ? errors.join("\n")
+              : "No AI provider has a key. Add one in the Brain settings.",
+          },
+          { status: 502 },
+        );
       },
     },
   },

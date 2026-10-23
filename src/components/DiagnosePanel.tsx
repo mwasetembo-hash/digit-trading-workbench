@@ -3,7 +3,15 @@ import { useEffect, useRef, useState } from "react";
 const redact = (s: string) =>
   s.replace(/\b[A-Za-z0-9_-]{15,}\b/g, (m) => (/^\d+$/.test(m) ? m : "[redacted]"));
 
-export function DiagnosePanel({ error, log, appId }: { error: string; log: string[]; appId: string }) {
+export function DiagnosePanel({
+  error,
+  log,
+  appId,
+}: {
+  error: string;
+  log: string[];
+  appId: string;
+}) {
   const [note, setNote] = useState("");
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
@@ -17,7 +25,9 @@ export function DiagnosePanel({ error, log, appId }: { error: string; log: strin
   );
 
   async function run() {
-    setBusy(true); setAnswer(""); setFail("");
+    setBusy(true);
+    setAnswer("");
+    setFail("");
     ctrl.current = new AbortController();
     try {
       const res = await fetch("/api/diagnose", {
@@ -36,13 +46,18 @@ export function DiagnosePanel({ error, log, appId }: { error: string; log: strin
       }
     } catch (e: any) {
       if (e.name !== "AbortError") setFail(e.message || "Could not get a diagnosis.");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <section className="glass rounded-sm p-4 lg:col-span-3">
       <h2 className="mb-1 font-semibold">AI connection doctor</h2>
-      <p className="mb-2 text-xs text-muted-foreground">Sends your error and recent logs (tokens are hidden automatically) for an explanation and safe fixes.</p>
+      <p className="mb-2 text-xs text-muted-foreground">
+        Sends your error and recent logs (tokens are hidden automatically) for an explanation and
+        safe fixes.
+      </p>
       <textarea
         value={note}
         onChange={(e) => setNote(e.target.value)}
@@ -54,13 +69,28 @@ export function DiagnosePanel({ error, log, appId }: { error: string; log: strin
         <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap">{report}</pre>
       </details>
       <div className="flex gap-2">
-        <button onClick={run} disabled={busy} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
+        <button
+          onClick={run}
+          disabled={busy}
+          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+        >
           {busy ? "Diagnosing…" : "Diagnose my connection"}
         </button>
-        {busy && <button onClick={() => ctrl.current?.abort()} className="rounded-md border border-border px-4 py-2 text-sm">Stop</button>}
+        {busy && (
+          <button
+            onClick={() => ctrl.current?.abort()}
+            className="rounded-md border border-border px-4 py-2 text-sm"
+          >
+            Stop
+          </button>
+        )}
       </div>
       {fail && <p className="mt-2 text-sm text-down">{fail}</p>}
-      {answer && <div className="mt-3 whitespace-pre-wrap rounded-md bg-background p-3 text-sm">{answer}</div>}
+      {answer && (
+        <div className="mt-3 whitespace-pre-wrap rounded-md bg-background p-3 text-sm">
+          {answer}
+        </div>
+      )}
     </section>
   );
 }

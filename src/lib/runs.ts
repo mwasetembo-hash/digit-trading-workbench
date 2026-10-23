@@ -15,7 +15,8 @@ export type RunsSignal = {
 /** Simple 1D Kalman filter; returns smoothed series. */
 export function kalman(values: number[], q = 1e-3, r = 1e-2) {
   if (!values.length) return [];
-  let x = values[0]!, p = 1;
+  let x = values[0]!,
+    p = 1;
   const out = [x];
   for (let i = 1; i < values.length; i++) {
     p += q;
@@ -46,14 +47,23 @@ export function currentRun(prices: number[]) {
 export function runContinuation(prices: number[], k: number, ticks: number, up: boolean) {
   const d = prices.slice(1).map((p, i) => Math.sign(p - prices[i]!));
   const want = up ? 1 : -1;
-  let seen = 0, hit = 0;
+  let seen = 0,
+    hit = 0;
   for (let i = k; i + ticks <= d.length; i++) {
     let ok = true;
-    for (let j = i - k; j < i; j++) if (d[j] !== want) { ok = false; break; }
+    for (let j = i - k; j < i; j++)
+      if (d[j] !== want) {
+        ok = false;
+        break;
+      }
     if (!ok) continue;
     seen++;
     let cont = true;
-    for (let j = i; j < i + ticks; j++) if (d[j] !== want) { cont = false; break; }
+    for (let j = i; j < i + ticks; j++)
+      if (d[j] !== want) {
+        cont = false;
+        break;
+      }
     if (cont) hit++;
   }
   // Laplace smoothing toward the naive (0.5^ticks) baseline
@@ -63,7 +73,14 @@ export function runContinuation(prices: number[], k: number, ticks: number, up: 
 
 /** Sensitivity 1 (conservative) .. 5 (very sensitive). */
 export function runsSignal(prices: number[], ticks: number, sensitivity = 3): RunsSignal {
-  const empty: RunsSignal = { side: null, confidence: 0, note: "Collecting ticks…", parts: [], probUp: 0, probDown: 0 };
+  const empty: RunsSignal = {
+    side: null,
+    confidence: 0,
+    note: "Collecting ticks…",
+    parts: [],
+    probUp: 0,
+    probDown: 0,
+  };
   if (prices.length < 80) return empty;
   const s = Math.max(1, Math.min(5, Math.round(sensitivity)));
   const recent = prices.slice(-400);
@@ -77,7 +94,8 @@ export function runsSignal(prices: number[], ticks: number, sensitivity = 3): Ru
   const slope = (sm.at(-1)! - sm.at(-6)!) / 5 / absMean;
   const run = currentRun(recent);
 
-  const w20 = recent.slice(-20), w100 = recent.slice(-100);
+  const w20 = recent.slice(-20),
+    w100 = recent.slice(-100);
   const range20 = Math.max(...w20) - Math.min(...w20);
   const range100 = Math.max(...w100) - Math.min(...w100) || 1e-9;
   const squeeze = range20 / range100 < 0.12;
@@ -89,13 +107,33 @@ export function runsSignal(prices: number[], ticks: number, sensitivity = 3): Ru
   const parts: RunsSignal["parts"] = [
     { name: "Velocity", value: v.toFixed(2), bias: v > 0.2 ? 0 : v < -0.2 ? 1 : null },
     { name: "Acceleration", value: a.toFixed(2), bias: a > 0 ? 0 : a < 0 ? 1 : null },
-    { name: "Kalman slope", value: slope.toFixed(2), bias: slope > 0.1 ? 0 : slope < -0.1 ? 1 : null },
-    { name: "Current run", value: run > 0 ? `${run} up` : run < 0 ? `${-run} down` : "flat", bias: run >= 2 ? 0 : run <= -2 ? 1 : null },
+    {
+      name: "Kalman slope",
+      value: slope.toFixed(2),
+      bias: slope > 0.1 ? 0 : slope < -0.1 ? 1 : null,
+    },
+    {
+      name: "Current run",
+      value: run > 0 ? `${run} up` : run < 0 ? `${-run} down` : "flat",
+      bias: run >= 2 ? 0 : run <= -2 ? 1 : null,
+    },
     { name: "Squeeze", value: squeeze ? "tight — wait" : "normal", bias: null },
-    { name: `Hist. ${ticks}-tick run`, value: `▲${(probUp * 100).toFixed(1)}% ▼${(probDown * 100).toFixed(1)}%`, bias: probUp > probDown ? 0 : probDown > probUp ? 1 : null },
+    {
+      name: `Hist. ${ticks}-tick run`,
+      value: `▲${(probUp * 100).toFixed(1)}% ▼${(probDown * 100).toFixed(1)}%`,
+      bias: probUp > probDown ? 0 : probDown > probUp ? 1 : null,
+    },
   ];
 
-  if (squeeze) return { side: null, confidence: 0, note: "Volatility squeeze — runs break easily, waiting", parts, probUp, probDown };
+  if (squeeze)
+    return {
+      side: null,
+      confidence: 0,
+      note: "Volatility squeeze — runs break easily, waiting",
+      parts,
+      probUp,
+      probDown,
+    };
 
   const minRun = s >= 4 ? 1 : 2; // sensitive modes act on a single tick
   const up = parts.filter((p) => p.bias === 0).length;
@@ -109,9 +147,11 @@ export function runsSignal(prices: number[], ticks: number, sensitivity = 3): Ru
   const prob = side === 0 ? probUp : side === 1 ? probDown : Math.max(probUp, probDown);
   const baseline = Math.pow(0.5, ticks);
   const edge = Math.min(1, prob / (baseline * 2)); // 1 = twice the coin-flip chance
-  const confidence = side === null ? Math.round(agree * 40) : Math.round(Math.min(99, 35 + agree * 35 + edge * 30));
-  const note = side === null
-    ? `No clean run (${up}▲/${dn}▼ agree, need ${need})`
-    : `${side === 0 ? "Only Ups" : "Only Downs"}: ${Math.max(up, dn)}/${parts.length} agree, hist. ${(prob * 100).toFixed(1)}% vs ${(baseline * 100).toFixed(1)}% coin-flip`;
+  const confidence =
+    side === null ? Math.round(agree * 40) : Math.round(Math.min(99, 35 + agree * 35 + edge * 30));
+  const note =
+    side === null
+      ? `No clean run (${up}▲/${dn}▼ agree, need ${need})`
+      : `${side === 0 ? "Only Ups" : "Only Downs"}: ${Math.max(up, dn)}/${parts.length} agree, hist. ${(prob * 100).toFixed(1)}% vs ${(baseline * 100).toFixed(1)}% coin-flip`;
   return { side, confidence, note, parts, probUp, probDown };
 }

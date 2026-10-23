@@ -81,7 +81,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "MWASE KING JAGUAR HACKING BOT" },
       { name: "description", content: "Rise/Fall trading bot for Deriv demo and real accounts." },
       { property: "og:title", content: "MWASE KING JAGUAR HACKING BOT" },
-      { property: "og:description", content: "Rise/Fall trading bot for Deriv demo and real accounts." },
+      {
+        property: "og:description",
+        content: "Rise/Fall trading bot for Deriv demo and real accounts.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
