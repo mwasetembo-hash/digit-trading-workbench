@@ -235,6 +235,7 @@ function Tel({ k, v, c }: { k: string; v: string; c: string }) {
 function StatusPill({ s }: { s: string }) {
   const map: Record<string, [string, string]> = {
     connected: ["Connected", "text-emerald border-emerald/40 bg-emerald/10"],
+    idle: ["Not connected", "text-muted-foreground border-border bg-background/40"],
     connecting: ["Connecting", "text-amber border-amber/40 bg-amber/10"],
     reconnecting: ["Reconnecting", "text-amber border-amber/40 bg-amber/10"],
     error: ["Error", "text-crimson border-crimson/40 bg-crimson/10"],
