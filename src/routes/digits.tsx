@@ -5,7 +5,7 @@ import {
   type MarketCat, type Mode, type Settings, type LogLevel,
 } from "@/lib/deriv-engine";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/digits")({
   head: () => ({
     meta: [
       { title: "Mwase Hacking Bot — Deriv Signal & Automation Engine" },
