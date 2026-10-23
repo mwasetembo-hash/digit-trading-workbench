@@ -212,3 +212,28 @@ html, body { background: var(--background); }
 .terminal-workspace .chart-3d > svg { transform: none; filter: none; }
 .terminal-workspace .chart-3d:hover > svg { transform: none; }
 @media (prefers-reduced-motion: reduce) { .animate-pulse { animation: none; } }
+
+/* Digit studio tokens */
+:root {
+  --panel: oklch(0.155 0.012 280 / 0.75);
+  --panel-2: oklch(0.18 0.016 280 / 0.8);
+  --cyan: oklch(0.88 0.16 200);
+  --crimson: oklch(0.63 0.26 18);
+  --emerald: oklch(0.88 0.2 160);
+  --amber: oklch(0.83 0.16 84);
+}
+@theme inline {
+  --color-cyan: var(--cyan);
+  --color-crimson: var(--crimson);
+  --color-emerald: var(--emerald);
+  --color-amber: var(--amber);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+}
+@utility glow-cyan { box-shadow: 0 0 16px color-mix(in oklch, var(--cyan) 50%, transparent); }
+@utility glow-crimson { box-shadow: 0 0 16px color-mix(in oklch, var(--crimson) 50%, transparent); }
+@utility glow-emerald { box-shadow: 0 0 16px color-mix(in oklch, var(--emerald) 50%, transparent); }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@utility animate-marquee { animation: marquee 40s linear infinite; }
+@keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@utility animate-pop { animation: pop 0.3s ease-out; }
