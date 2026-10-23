@@ -50,7 +50,7 @@ export function MatrixBackground() {
   return (
     <>
       <img
-        src={terminalGrid.url}
+        src={terminalGrid}
         alt=""
         aria-hidden
         className="terminal-wallpaper pointer-events-none fixed inset-0 -z-20 h-full w-full object-cover"

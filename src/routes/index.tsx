@@ -1072,7 +1072,7 @@ function Dashboard() {
       </header>
 
       <section className="terminal-identity">
-        <img className="terminal-identity-image" src={terminalEmblem.url} alt="" aria-hidden />
+        <img className="terminal-identity-image" src={terminalEmblem} alt="" aria-hidden />
         <div className="terminal-identity-inner">
           <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-9">
             <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-telemetry">
