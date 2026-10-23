@@ -142,3 +142,98 @@
     color: var(--color-foreground);
   }
 }
+
+/* Hacker terminal theme (dark, always on) */
+:root {
+  --background: oklch(0.12 0.015 150);
+  --foreground: oklch(0.96 0.008 150);
+  --card: oklch(0.17 0.012 160);
+  --card-foreground: oklch(0.96 0.008 150);
+  --popover: oklch(0.16 0.03 150);
+  --popover-foreground: oklch(0.92 0.12 150);
+  --primary: oklch(0.86 0.25 145);
+  --primary-foreground: oklch(0.12 0.02 150);
+  --secondary: oklch(0.2 0.04 150);
+  --secondary-foreground: oklch(0.92 0.12 150);
+  --muted: oklch(0.2 0.03 150);
+  --muted-foreground: oklch(0.79 0.025 160);
+  --accent: oklch(0.22 0.05 150);
+  --accent-foreground: oklch(0.92 0.12 150);
+  --destructive: oklch(0.65 0.24 25);
+  --border: oklch(0.55 0.15 150 / 45%);
+  --input: oklch(0.25 0.06 150);
+  --ring: oklch(0.86 0.25 145);
+  --up: oklch(0.86 0.25 145);
+  --down: oklch(0.68 0.25 20);
+  --telemetry: oklch(0.81 0.13 205);
+  --radius: 0.25rem;
+}
+@theme inline {
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-telemetry: var(--telemetry);
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+html, body { background: var(--background); }
+@utility glass {
+  background: color-mix(in oklch, var(--card) 45%, transparent);
+  border: 1px solid color-mix(in oklch, var(--primary) 32%, var(--card));
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 5%, transparent);
+}
+@utility text-glow { text-shadow: 0 0 18px color-mix(in oklch, var(--primary) 70%, transparent); }
+
+@utility chart-3d {
+  perspective: 900px;
+  & > svg { transform: rotateX(14deg); transform-origin: bottom; filter: drop-shadow(0 12px 18px color-mix(in oklch, var(--up) 35%, transparent)); transition: transform .4s; }
+  &:hover > svg { transform: rotateX(4deg); }
+}
+
+@utility scanlines {
+  background-image: repeating-linear-gradient(0deg, color-mix(in oklch, var(--background) 60%, transparent) 0 1px, transparent 1px 3px);
+}
+
+.terminal-wallpaper { opacity: 1; }
+.terminal-backdrop { background: color-mix(in oklch, var(--background) 30%, transparent); }
+.terminal-header { background: var(--background); border-bottom: 1px solid var(--border); }
+.terminal-identity { position: relative; overflow: hidden; border-bottom: 1px solid var(--border); }
+.terminal-identity-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; opacity: .33; }
+.terminal-identity-inner { position: relative; background: color-mix(in oklch, var(--background) 58%, transparent); }
+.terminal-workspace h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-bottom: .65rem; border-bottom: 1px solid var(--border); margin-bottom: .75rem; color: var(--foreground); font-size: 14px; }
+.terminal-workspace h2::before { content: '//'; color: var(--primary); }
+.terminal-workspace input:not([type='checkbox']):not([type='range']), .terminal-workspace select { min-width: 0; max-width: 100%; }
+.terminal-workspace label { min-width: 0; max-width: 100%; }
+.terminal-workspace input:focus-visible, .terminal-workspace select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.terminal-workspace button { white-space: normal; height: auto; min-height: 32px; }
+.terminal-workspace table th { padding: .65rem .4rem; }
+.terminal-workspace table td { padding: .5rem .4rem; }
+.terminal-workspace .chart-3d { perspective: none; background: repeating-linear-gradient(0deg, transparent 0 47px, var(--border) 47px 48px); }
+.terminal-workspace .chart-3d > svg { transform: none; filter: none; }
+.terminal-workspace .chart-3d:hover > svg { transform: none; }
+@media (prefers-reduced-motion: reduce) { .animate-pulse { animation: none; } }
+
+/* Digit studio tokens */
+:root {
+  --panel: oklch(0.155 0.012 280 / 0.75);
+  --panel-2: oklch(0.18 0.016 280 / 0.8);
+  --cyan: oklch(0.88 0.16 200);
+  --crimson: oklch(0.63 0.26 18);
+  --emerald: oklch(0.88 0.2 160);
+  --amber: oklch(0.83 0.16 84);
+}
+@theme inline {
+  --color-cyan: var(--cyan);
+  --color-crimson: var(--crimson);
+  --color-emerald: var(--emerald);
+  --color-amber: var(--amber);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+}
+@utility glow-cyan { box-shadow: 0 0 16px color-mix(in oklch, var(--cyan) 50%, transparent); }
+@utility glow-crimson { box-shadow: 0 0 16px color-mix(in oklch, var(--crimson) 50%, transparent); }
+@utility glow-emerald { box-shadow: 0 0 16px color-mix(in oklch, var(--emerald) 50%, transparent); }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@utility animate-marquee { animation: marquee 40s linear infinite; }
+@keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@utility animate-pop { animation: pop 0.3s ease-out; }

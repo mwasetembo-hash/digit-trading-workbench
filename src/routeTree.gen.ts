@@ -10,33 +10,63 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DigitsRouteImport } from './routes/digits'
+import { Route as ApiBrainRouteImport } from './routes/api/brain'
+import { Route as ApiDiagnoseRouteImport } from './routes/api/diagnose'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DigitsRoute = DigitsRouteImport.update({
+  id: '/digits',
+  path: '/digits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBrainRoute = ApiBrainRouteImport.update({
+  id: '/api/brain',
+  path: '/api/brain',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDiagnoseRoute = ApiDiagnoseRouteImport.update({
+  id: '/api/diagnose',
+  path: '/api/diagnose',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/digits': typeof DigitsRoute
+  '/api/brain': typeof ApiBrainRoute
+  '/api/diagnose': typeof ApiDiagnoseRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/digits': typeof DigitsRoute
+  '/api/brain': typeof ApiBrainRoute
+  '/api/diagnose': typeof ApiDiagnoseRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/digits': typeof DigitsRoute
+  '/api/brain': typeof ApiBrainRoute
+  '/api/diagnose': typeof ApiDiagnoseRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/digits' | '/api/brain' | '/api/diagnose'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/digits' | '/api/brain' | '/api/diagnose'
+  id: '__root__' | '/' | '/digits' | '/api/brain' | '/api/diagnose'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DigitsRoute: typeof DigitsRoute
+  ApiBrainRoute: typeof ApiBrainRoute
+  ApiDiagnoseRoute: typeof ApiDiagnoseRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +78,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/digits': {
+      id: '/digits'
+      path: '/digits'
+      fullPath: '/digits'
+      preLoaderRoute: typeof DigitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/brain': {
+      id: '/api/brain'
+      path: '/api/brain'
+      fullPath: '/api/brain'
+      preLoaderRoute: typeof ApiBrainRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/diagnose': {
+      id: '/api/diagnose'
+      path: '/api/diagnose'
+      fullPath: '/api/diagnose'
+      preLoaderRoute: typeof ApiDiagnoseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DigitsRoute: DigitsRoute,
+  ApiBrainRoute: ApiBrainRoute,
+  ApiDiagnoseRoute: ApiDiagnoseRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
