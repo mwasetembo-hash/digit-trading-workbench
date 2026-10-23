@@ -4,6 +4,8 @@
 type Handler = (msg: any) => void;
 
 export const DERIV_API = "https://api.derivws.com";
+/** This app's registered Deriv App ID (developers.deriv.com). Public identifier, safe in code. */
+export const DEFAULT_APP_ID = "34ARk0NOmxpaMAqV6Bwgg";
 
 export type DerivAccount = {
   account_id: string;

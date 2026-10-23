@@ -13,7 +13,7 @@ export function DiagnosePanel({ error, log, appId }: { error: string; log: strin
   useEffect(() => setUa(navigator.userAgent), []);
 
   const report = redact(
-    `App ID: ${appId} (numeric: ${/^\d+$/.test(appId.trim())})\nBrowser: ${ua}\nError: ${error || "(none)"}\nTrader notes: ${note || "(none)"}\nRecent logs:\n${log.slice(0, 40).join("\n")}`,
+    `App ID: ${appId}\nBrowser: ${ua}\nError: ${error || "(none)"}\nTrader notes: ${note || "(none)"}\nRecent logs:\n${log.slice(0, 40).join("\n")}`,
   );
 
   async function run() {

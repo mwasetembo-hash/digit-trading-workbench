@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DerivClient, computeSignal, fetchAccounts, fetchOtpUrl, type DerivAccount } from "@/lib/deriv";
+import { DEFAULT_APP_ID, DerivClient, computeSignal, fetchAccounts, fetchOtpUrl, type DerivAccount } from "@/lib/deriv";
 import { CATALOG, CONTRACTS, digitStats, groupOf, kindSignal, trendStrength, type Inst, type Kind } from "@/lib/contracts";
 import { DiagnosePanel } from "@/components/DiagnosePanel";
 import { BrainPanel } from "@/components/BrainPanel";
@@ -41,7 +41,7 @@ const GROUPS = ["Forex", "Gold & Metals", "Commodities", "Stock Indices", "Crypt
 
 function Dashboard() {
   const client = useRef<DerivClient | null>(null);
-  const [appId, setAppId] = useState("");
+  const [appId, setAppId] = useState(DEFAULT_APP_ID);
   const [token, setToken] = useState("");
   const [status, setStatus] = useState<"off" | "connecting" | "on">("off");
   const [error, setError] = useState("");
@@ -106,6 +106,7 @@ function Dashboard() {
       if (c.appId) setAppId(c.appId);
       if (c.token) setToken(c.token);
       if (c.accountId) setAccountId(c.accountId);
+      if (c.token) setAutoStart(true);
     } catch {}
   }, []);
 
@@ -162,7 +163,7 @@ function Dashboard() {
       client.current?.close();
       const c = new DerivClient();
       client.current = c;
-      c.onClose = () => { setStatus("off"); setAuto(false); addLog("Disconnected — press Connect to reopen"); };
+      c.onClose = () => { setStatus("off"); addLog("Connection dropped — reconnecting in 3s…"); setTimeout(() => connectRef.current?.(), 3000); };
       await c.connect(url);
       const isVirtual = acc.account_type === "demo";
       setAccount({ loginid: acc.account_id, currency: acc.currency, isVirtual });
@@ -185,6 +186,13 @@ function Dashboard() {
       setError(e.message || "Connection failed");
     }
   };
+
+  const connectRef = useRef<(() => Promise<void>) | null>(null);
+  connectRef.current = connect;
+  const [autoStart, setAutoStart] = useState(false);
+  useEffect(() => {
+    if (autoStart && status === "off" && token) { setAutoStart(false); void connect(); }
+  }, [autoStart]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const symbolRef = useRef(symbol);
   symbolRef.current = symbol;
