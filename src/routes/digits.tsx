@@ -1,15 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_APP_ID } from "@/lib/deriv";
+import type { DerivAccount } from "@/lib/deriv";
 import {
   INSTRUMENTS, useDerivEngine, detectSignal, payoutRatio,
   type MarketCat, type Mode, type Settings, type LogLevel,
-} from "@/lib/deriv-engine";
+} from "@/lib/digit-engine";
 
 export const Route = createFileRoute("/digits")({
   head: () => ({
     meta: [
       { title: "Mwase Hacking Bot — Deriv Signal & Automation Engine" },
-      { name: "description", content: "Live Deriv tick analysis, digit signals, paper trading and automated digit contract bot." },
+      { name: "description", content: "Live Deriv tick analysis, digit signals, demo/real Deriv account trading and automated digit contract bot." },
       { property: "og:title", content: "Mwase Hacking Bot — Deriv Signal Engine" },
       { property: "og:description", content: "Live digit histograms, signals, and an automated Deriv trading bot." },
       { property: "og:type", content: "website" },
@@ -25,12 +27,19 @@ const FILTERS: { id: "all" | MarketCat; label: string }[] = [
 ];
 const CT_LABEL: Record<string, string> = { DIGITEVEN: "EVEN", DIGITODD: "ODD", DIGITOVER: "OVER", DIGITUNDER: "UNDER", DIGITMATCH: "MATCHES", DIGITDIFF: "DIFFERS" };
 const LS = "mwase-config";
+type Cfg = { appId: string; tokens: string[]; active: number; accountId: string };
 
 function Index() {
-  const [cfg, setCfg] = useState({ appId: "1089", tokens: [] as string[], active: 0 });
+  const [cfg, setCfg] = useState<Cfg>({ appId: DEFAULT_APP_ID, tokens: [], active: 0, accountId: "" });
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    try { const s = localStorage.getItem(LS); if (s) setCfg(JSON.parse(s)); } catch { /* ignore */ }
+    try {
+      const s = localStorage.getItem(LS);
+      if (s) {
+        const c = JSON.parse(s) as Partial<Cfg>;
+        setCfg({ appId: c.appId && !/^\d+$/.test(c.appId) ? c.appId : DEFAULT_APP_ID, tokens: (c.tokens ?? []).filter((t) => t.startsWith("pat_")), active: c.active ?? 0, accountId: c.accountId ?? "" });
+      }
+    } catch { /* ignore */ }
     setLoaded(true);
   }, []);
   const saveCfg = (c: typeof cfg) => { setCfg(c); localStorage.setItem(LS, JSON.stringify(c)); };
@@ -40,9 +49,9 @@ function Index() {
   const [showCfg, setShowCfg] = useState(false);
   const [showExec, setShowExec] = useState(false);
   const token = loaded ? cfg.tokens[cfg.active] ?? "" : "";
-  const e = useDerivEngine(loaded ? cfg.appId : "1089", token, target);
+  const e = useDerivEngine(cfg.appId, token, cfg.accountId, target);
 
-  const balance = e.mode === "demo" || !e.account ? e.demoBalance : e.account.balance;
+  const balance = e.account?.balance ?? 0;
   const total = e.stats.wins + e.stats.losses;
   const winRate = total ? (e.stats.wins / total) * 100 : 0;
 
@@ -70,14 +79,14 @@ function Index() {
             ))}
           </div>
           <div className="flex rounded-md border border-border overflow-hidden text-[11px] font-mono">
-            {([["demo", "DEMO · Paper"], ["manual", "MANUAL · 1-Click"], ["auto", "AUTO BOT · Live"]] as [Mode, string][]).map(([m, l]) => (
-              <button key={m} onClick={() => { e.setMode(m); e.log("info", `Mode → ${m.toUpperCase()}`); }} className={`px-3 py-1.5 ${e.mode === m ? (m === "auto" ? "bg-crimson text-destructive-foreground" : m === "manual" ? "bg-amber text-primary-foreground" : "bg-emerald text-primary-foreground") : "text-muted-foreground hover:text-foreground"}`}>{l}</button>
+            {([["manual", "MANUAL · 1-Click"], ["auto", "AUTO BOT"]] as [Mode, string][]).map(([m, l]) => (
+              <button key={m} onClick={() => { e.setMode(m); e.log("info", `Mode → ${m.toUpperCase()}`); }} className={`px-3 py-1.5 ${e.mode === m ? (m === "auto" ? "bg-crimson text-destructive-foreground" : "bg-amber text-primary-foreground") : "text-muted-foreground hover:text-foreground"}`}>{l}</button>
             ))}
           </div>
         </div>
         <div className="border-t border-border/60 bg-panel-2">
           <div className="mx-auto max-w-[1600px] px-4 py-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-xs">
-            <Tel k={e.mode === "demo" || !e.account ? "Virtual Balance" : `Balance · ${e.account.loginid}`} v={`$${balance.toFixed(2)}`} c="text-cyan" />
+            <Tel k={e.account ? `${e.account.virtual ? "DEMO" : "REAL"} · ${e.account.loginid}` : "Not connected"} v={`$${balance.toFixed(2)}`} c="text-cyan" />
             <Tel k="Session P&L" v={`${e.stats.pnl >= 0 ? "+" : ""}${e.stats.pnl.toFixed(2)}`} c={e.stats.pnl >= 0 ? "text-emerald" : "text-crimson"} />
             <Tel k="Win Rate" v={`${winRate.toFixed(1)}% (${e.stats.wins}/${total})`} c="text-amber" />
             <Tel k="Current Stake" v={`$${e.currentStake.toFixed(2)}`} c="text-foreground" />
@@ -99,7 +108,7 @@ function Index() {
         </aside>
       </main>
 
-      {showCfg && <ConfigModal cfg={cfg} save={saveCfg} close={() => setShowCfg(false)} account={e.account} />}
+      {showCfg && <ConfigModal cfg={cfg} save={saveCfg} close={() => setShowCfg(false)} account={e.account} accounts={e.accounts} />}
       {showExec && <ExecDrawer e={e} target={target} close={() => setShowExec(false)} />}
     </div>
   );
@@ -236,7 +245,7 @@ function Num({ label, value, onChange, step = 1 }: { label: string; value: numbe
 function StrategyDeck({ e }: { e: ReturnType<typeof useDerivEngine> }) {
   const s = e.settings;
   const up = (p: Partial<Settings>) => e.setSettings({ ...s, ...p });
-  const live = e.mode === "auto" && !e.account;
+  const live = !e.account;
   return (
     <div className="glass p-4 space-y-3">
       <h2 className="font-semibold">Strategy Deck</h2>
@@ -263,12 +272,12 @@ function StrategyDeck({ e }: { e: ReturnType<typeof useDerivEngine> }) {
         <Num label="Stop loss $" value={s.stopLoss} onChange={(n) => up({ stopLoss: Math.max(1, n) })} />
         <Num label="Take profit $" value={s.takeProfit} onChange={(n) => up({ takeProfit: Math.max(1, n) })} />
       </div>
-      {live && <p className="text-xs text-amber">AUTO mode needs an authorized token — trades will be simulated until one is added.</p>}
+      {live && <p className="text-xs text-amber">Connect a Deriv demo or real account in API CONFIG to trade.</p>}
       {e.mode === "manual" && <p className="text-xs text-amber">MANUAL mode: the bot won't trade itself. Use EXECUTE TRADE.</p>}
       <div className="flex gap-2">
         {e.running
           ? <button onClick={e.stop} className="flex-1 rounded-md bg-crimson py-2.5 font-mono font-bold text-destructive-foreground glow-crimson">■ STOP BOT</button>
-          : <button disabled={e.mode === "manual"} onClick={e.start} className="flex-1 rounded-md bg-emerald py-2.5 font-mono font-bold text-primary-foreground glow-emerald disabled:opacity-40">▶ START {e.mode === "auto" ? "AUTO" : "PAPER"} BOT</button>}
+          : <button disabled={e.mode === "manual" || !e.account} onClick={e.start} className="flex-1 rounded-md bg-emerald py-2.5 font-mono font-bold text-primary-foreground glow-emerald disabled:opacity-40">▶ START AUTO BOT</button>}
         <button onClick={e.resetSession} className="rounded-md border border-border px-3 text-xs font-mono">RESET</button>
       </div>
     </div>
@@ -281,7 +290,7 @@ function ExecDrawer({ e, target, close }: { e: ReturnType<typeof useDerivEngine>
   const [barrier, setBarrier] = useState(e.settings.barrier);
   const [stake, setStake] = useState(e.currentStake);
   const needsB = !["DIGITEVEN", "DIGITODD"].includes(type);
-  const live = e.mode !== "demo" && !!e.account;
+  const live = !!e.account && !e.account.virtual;
   const profit = stake * payoutRatio(type, barrier);
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-background/70 backdrop-blur-sm" onClick={close}>
@@ -297,44 +306,58 @@ function ExecDrawer({ e, target, close }: { e: ReturnType<typeof useDerivEngine>
           <div className="flex justify-between"><span className="text-muted-foreground">Symbol</span><span>{target}</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Duration</span><span>1 tick</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Est. profit</span><span className="text-emerald">+${profit.toFixed(2)}</span></div>
-          <div className="flex justify-between"><span className="text-muted-foreground">Execution</span><span className={live ? "text-crimson" : "text-emerald"}>{live ? "LIVE ACCOUNT" : "PAPER"}</span></div>
+          <div className="flex justify-between"><span className="text-muted-foreground">Execution</span><span className={live ? "text-crimson" : "text-emerald"}>{!e.account ? "NOT CONNECTED" : live ? "REAL ACCOUNT" : "DEMO ACCOUNT"}</span></div>
         </div>
-        <button onClick={() => { e.placeTrade(type, barrier, stake); close(); }} className={`w-full rounded-md py-3 font-mono font-bold ${live ? "bg-crimson text-destructive-foreground glow-crimson" : "bg-cyan text-primary-foreground glow-cyan"}`}>BUY {CT_LABEL[type]}{needsB ? ` ${barrier}` : ""} · ${stake.toFixed(2)}</button>
+        <button disabled={!e.account} onClick={() => { e.placeTrade(type, barrier, stake); close(); }} className={`disabled:opacity-40 w-full rounded-md py-3 font-mono font-bold ${live ? "bg-crimson text-destructive-foreground glow-crimson" : "bg-cyan text-primary-foreground glow-cyan"}`}>BUY {CT_LABEL[type]}{needsB ? ` ${barrier}` : ""} · ${stake.toFixed(2)}</button>
       </div>
     </div>
   );
 }
 
-function ConfigModal({ cfg, save, close, account }: { cfg: { appId: string; tokens: string[]; active: number }; save: (c: any) => void; close: () => void; account: any }) {
+function ConfigModal({ cfg, save, close, account, accounts }: { cfg: Cfg; save: (c: Cfg) => void; close: () => void; account: { loginid: string; virtual: boolean } | null; accounts: DerivAccount[] }) {
   const [appId, setAppId] = useState(cfg.appId);
   const [tokens, setTokens] = useState(cfg.tokens);
   const [active, setActive] = useState(cfg.active);
+  const [accountId, setAccountId] = useState(cfg.accountId || account?.loginid || "");
   const [draft, setDraft] = useState("");
+  const [err, setErr] = useState("");
+  const add = () => {
+    const t = draft.trim();
+    if (!t) return;
+    if (!t.startsWith("pat_")) { setErr("Use a Personal Access Token from developers.deriv.com (starts with pat_)."); return; }
+    setErr(""); setTokens([...tokens, t]); setActive(tokens.length); setDraft("");
+  };
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-background/70 backdrop-blur-sm p-4" onClick={close}>
       <div className="glass bg-card w-full max-w-lg p-5 space-y-4" onClick={(ev) => ev.stopPropagation()}>
         <div className="flex justify-between"><h2 className="font-mono font-bold text-cyan">DERIV API CONFIG</h2><button onClick={close}>✕</button></div>
-        <label className="block"><span className="text-[10px] uppercase tracking-wider text-muted-foreground">App ID (numeric, default 1089)</span>
+        <label className="block"><span className="text-[10px] uppercase tracking-wider text-muted-foreground">App ID (developers.deriv.com)</span>
           <input value={appId} onChange={(ev) => setAppId(ev.target.value)} className="mt-1 w-full rounded-md bg-background border border-border px-2 py-2 font-mono text-sm" /></label>
         <div>
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">API tokens (pick active)</span>
+          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Personal Access Tokens (pick active)</span>
           <div className="space-y-1 mt-1">
-            <button onClick={() => setActive(-1)} className={`w-full text-left rounded-md border px-2 py-1.5 font-mono text-xs ${active < 0 || !tokens[active] ? "border-cyan text-cyan" : "border-border"}`}>No token · paper mode only</button>
             {tokens.map((t, i) => (
               <div key={i} className="flex gap-1">
                 <button onClick={() => setActive(i)} className={`flex-1 text-left rounded-md border px-2 py-1.5 font-mono text-xs ${active === i ? "border-cyan text-cyan" : "border-border"}`}>{t.slice(0, 6)}••••{t.slice(-4)}</button>
-                <button onClick={() => { setTokens(tokens.filter((_, j) => j !== i)); if (active === i) setActive(-1); }} className="px-2 text-crimson text-xs">✕</button>
+                <button onClick={() => { setTokens(tokens.filter((_, j) => j !== i)); if (active === i) setActive(0); }} className="px-2 text-crimson text-xs">✕</button>
               </div>
             ))}
           </div>
           <div className="flex gap-1 mt-2">
-            <input type="password" placeholder="Paste Deriv API token" value={draft} onChange={(ev) => setDraft(ev.target.value)} className="flex-1 rounded-md bg-background border border-border px-2 py-2 font-mono text-sm" />
-            <button onClick={() => { if (draft.trim()) { setTokens([...tokens, draft.trim()]); setActive(tokens.length); setDraft(""); } }} className="rounded-md border border-cyan text-cyan px-3 text-xs font-mono">ADD</button>
+            <input type="password" placeholder="pat_…" value={draft} onChange={(ev) => setDraft(ev.target.value)} className="flex-1 rounded-md bg-background border border-border px-2 py-2 font-mono text-sm" />
+            <button onClick={add} className="rounded-md border border-cyan text-cyan px-3 text-xs font-mono">ADD</button>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-2">Tokens are stored only in this browser. Use a token with Read + Trade scope.</p>
+          {err && <p className="text-xs text-crimson mt-1">{err}</p>}
+          <p className="text-[11px] text-muted-foreground mt-2">Tokens are stored only in this browser. The token needs the Trade scope.</p>
         </div>
-        {account && <p className="text-xs font-mono text-emerald">Authorized: {account.loginid} ({account.virtual ? "virtual" : "real"})</p>}
-        <button onClick={() => { save({ appId: appId.trim() || "1089", tokens, active }); close(); }} className="w-full rounded-md bg-cyan py-2.5 font-mono font-bold text-primary-foreground">SAVE & RECONNECT</button>
+        {accounts.length > 0 && (
+          <label className="block"><span className="text-[10px] uppercase tracking-wider text-muted-foreground">Deriv account</span>
+            <select value={accountId} onChange={(ev) => setAccountId(ev.target.value)} className="mt-1 w-full rounded-md bg-background border border-border px-2 py-2 font-mono text-sm">
+              {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.account_type === "demo" ? "DEMO" : "REAL"} · {a.account_id} · {a.currency} {a.balance}</option>)}
+            </select></label>
+        )}
+        {account && <p className="text-xs font-mono text-emerald">Connected: {account.loginid} ({account.virtual ? "demo" : "real"})</p>}
+        <button onClick={() => { save({ appId: appId.trim() || DEFAULT_APP_ID, tokens, active, accountId }); close(); }} className="w-full rounded-md bg-cyan py-2.5 font-mono font-bold text-primary-foreground">SAVE & CONNECT</button>
       </div>
     </div>
   );
