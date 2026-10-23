@@ -28,7 +28,7 @@ import { Journal } from "@/components/Journal";
 import { Profiles } from "@/components/Profiles";
 import { Button } from "@/components/ui/button";
 import { Activity, Cpu, ShieldCheck, Terminal, Zap } from "lucide-react";
-import terminalEmblem from "@/assets/terminal-emblem.jpeg.asset.json";
+import terminalEmblem from "@/assets/terminal-emblem.jpg";
 import { ExecutionConsole } from "@/components/ExecutionConsole";
 import { balanceStakeCap, stakeProtection, demoStrategyStats } from "@/lib/trading-session";
 import { canCloseCompanion, dispatchTogether, offsetSettingsBatch } from "@/lib/paired-execution";

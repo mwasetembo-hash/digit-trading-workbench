@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import terminalGrid from "@/assets/terminal-grid.jpeg.asset.json";
+import terminalGrid from "@/assets/terminal-grid.jpg";
 
 /** Matrix-style falling code rain with CRT scanlines. Colors come from theme tokens. */
 export function MatrixBackground() {
