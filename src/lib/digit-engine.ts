@@ -239,13 +239,8 @@ export function useDerivEngine(appId: string, token: string, accountId: string, 
           cb(m);
           return;
         }
-        if (m.error && m.msg_type !== "tick") { log("error", `${m.msg_type}: ${m.error.message}`); if (m.msg_type === "authorize") setAccount(null); return; }
+        if (m.error && m.msg_type !== "tick") { log("error", `${m.msg_type}: ${m.error.message}`); return; }
         switch (m.msg_type) {
-          case "authorize":
-            setAccount({ loginid: m.authorize.loginid, currency: m.authorize.currency, balance: Number(m.authorize.balance), virtual: !!m.authorize.is_virtual });
-            log("ws", `Authorized ${m.authorize.loginid} · ${m.authorize.currency} ${m.authorize.balance}`);
-            ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
-            break;
           case "balance":
             setAccount((a) => (a ? { ...a, balance: Number(m.balance.balance) } : a));
             break;
