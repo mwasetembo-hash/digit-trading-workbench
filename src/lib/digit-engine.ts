@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchAccounts, fetchOtpUrl, type DerivAccount } from "@/lib/deriv";
 
 export type MarketCat = "synthetic" | "forex" | "commodities" | "crypto";
 export const INSTRUMENTS: { symbol: string; name: string; cat: MarketCat }[] = [
@@ -13,9 +14,9 @@ export const INSTRUMENTS: { symbol: string; name: string; cat: MarketCat }[] = [
   { symbol: "cryBTCUSD", name: "BTC/USD", cat: "crypto" },
 ];
 
-export type Mode = "demo" | "manual" | "auto";
+export type Mode = "manual" | "auto";
 export type Strategy = "meanrev" | "overunder" | "matchdiff";
-export type ConnStatus = "connecting" | "connected" | "reconnecting" | "error";
+export type ConnStatus = "idle" | "connecting" | "connected" | "reconnecting" | "error";
 export type LogLevel = "info" | "ws" | "signal" | "trade" | "win" | "loss" | "error";
 export type LogEntry = { id: number; t: string; level: LogLevel; msg: string };
 export type Quote = { price: number; prev: number; open: number; pip: number; time: number };
@@ -104,22 +105,22 @@ export function detectSignal(digits: number[], s: Settings): { type: string; bar
   return null;
 }
 
-type Pending = { type: string; barrier: number; stake: number; startCount: number; contractId?: number; live: boolean };
+type Pending = { type: string; barrier: number; stake: number; contractId?: number };
 
 const ts = () => new Date().toLocaleTimeString("en-GB", { hour12: false });
 
-export function useDerivEngine(appId: string, token: string, target: string) {
-  const [status, setStatus] = useState<ConnStatus>("connecting");
+export function useDerivEngine(appId: string, token: string, accountId: string, target: string) {
+  const [status, setStatus] = useState<ConnStatus>("idle");
+  const [accounts, setAccounts] = useState<DerivAccount[]>([]);
   const [quotes, setQuotes] = useState<Record<string, Quote>>({});
   const [digits, setDigits] = useState<number[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [account, setAccount] = useState<{ loginid: string; currency: string; balance: number; virtual: boolean } | null>(null);
-  const [demoBalance, setDemoBalance] = useState(10000);
   const [stats, setStats] = useState({ pnl: 0, wins: 0, losses: 0, lossStreak: 0 });
   const [currentStake, setCurrentStake] = useState(DEFAULT_SETTINGS.stake);
   const [running, setRunning] = useState(false);
   const [botState, setBotState] = useState("IDLE");
-  const [mode, setMode] = useState<Mode>("demo");
+  const [mode, setMode] = useState<Mode>("manual");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -166,26 +167,19 @@ export function useDerivEngine(appId: string, token: string, target: string) {
       else setBotState(st.current.running ? "COOLDOWN" : "IDLE");
       return ns;
     });
-    if (!p.live) setDemoBalance((b) => Math.round((b + profit) * 100) / 100);
     log(won ? "win" : "loss", `${won ? "WIN" : "LOSS"} ${p.type}${digit !== null ? ` (exit digit ${digit})` : ""} → ${profit >= 0 ? "+" : ""}${profit.toFixed(2)}`);
     cooldownUntil.current = Date.now() + st.current.settings.cooldown * 1000;
   }, [log]);
 
   const placeTrade = useCallback((type: string, barrier: number, stakeOverride?: number) => {
     if (pending.current) { log("info", "Contract already open — skipping"); return; }
-    const { mode, account, currentStake } = st.current;
+    const { account, currentStake } = st.current;
     const stake = stakeOverride ?? currentStake;
-    const live = mode !== "demo" && !!account;
-    if (!live) {
-      pending.current = { type, barrier, stake, startCount: digitsRef.current.length, live: false };
-      setBotState("IN TRADE");
-      log("trade", `[PAPER] Buy ${type}${type.includes("EVEN") || type.includes("ODD") ? "" : ` ${barrier}`} stake $${stake.toFixed(2)} · 1 tick`);
-      return;
-    }
+    if (!account) { log("error", "Not connected to a Deriv account — connect a demo or real account first"); return; }
     const needsBarrier = !(type === "DIGITEVEN" || type === "DIGITODD");
     setBotState("PROPOSAL");
     log("trade", `Proposal ${type}${needsBarrier ? ` ${barrier}` : ""} $${stake.toFixed(2)} on ${target}`);
-    pending.current = { type, barrier, stake, startCount: 0, live: true };
+    pending.current = { type, barrier, stake };
     send({ proposal: 1, amount: stake, basis: "stake", contract_type: type, currency: account!.currency || "USD", duration: 1, duration_unit: "t", symbol: target, ...(needsBarrier ? { barrier: String(barrier) } : {}) }, (m) => {
       if (m.error) { log("error", `Proposal error: ${m.error.message}`); pending.current = null; setBotState("IDLE"); return; }
       const pr = m.proposal;
@@ -206,20 +200,37 @@ export function useDerivEngine(appId: string, token: string, target: string) {
     let stop = false;
     let retry: ReturnType<typeof setTimeout>;
     let attempts = 0;
-    const connect = () => {
+    if (!token) { setStatus("idle"); setAccount(null); log("info", "Add your Deriv App ID and Personal Access Token to connect"); return; }
+    const connect = async () => {
       setStatus(attempts ? "reconnecting" : "connecting");
-      const id = /^\d+$/.test(appId) ? appId : "1089";
-      const ws = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${id}`);
-      wsRef.current = ws;
-      ws.onopen = () => {
-        attempts = 0;
-        setStatus("connected");
-        log("ws", `Socket open · app_id=${id}`);
-        INSTRUMENTS.forEach((i) => ws.send(JSON.stringify({ ticks: i.symbol, subscribe: 1 })));
-        ws.send(JSON.stringify({ ticks_history: target, count: 100, end: "latest", style: "ticks", req_id: 0 }));
-        if (token) ws.send(JSON.stringify({ authorize: token }));
-        else log("info", "No API token — running in paper/demo mode");
-      };
+      let ws: WebSocket;
+      try {
+        const list = (await fetchAccounts(appId, token)).filter((x) => x.status === "active");
+        if (stop) return;
+        setAccounts(list);
+        const acc = list.find((x) => x.account_id === accountId) ?? list.find((x) => x.account_type === "demo") ?? list[0];
+        if (!acc) throw new Error("No active Deriv Options accounts found for this token.");
+        const url = await fetchOtpUrl(appId, token, acc.account_id);
+        if (stop) return;
+        ws = new WebSocket(url);
+        wsRef.current = ws;
+        ws.onopen = () => {
+          attempts = 0;
+          setStatus("connected");
+          setAccount({ loginid: acc.account_id, currency: acc.currency, balance: Number(acc.balance), virtual: acc.account_type === "demo" });
+          log("ws", `Connected ${acc.account_id} (${acc.account_type === "demo" ? "DEMO" : "REAL"}) · ${acc.currency} ${acc.balance}`);
+          INSTRUMENTS.forEach((i) => ws.send(JSON.stringify({ ticks: i.symbol, subscribe: 1 })));
+          ws.send(JSON.stringify({ ticks_history: target, count: 100, end: "latest", style: "ticks", req_id: 0 }));
+          ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
+        };
+      } catch (err) {
+        if (stop) return;
+        setStatus("error");
+        log("error", err instanceof Error ? err.message : "Connection failed");
+        attempts++;
+        retry = setTimeout(() => void connect(), Math.min(attempts * 3000, 15000));
+        return;
+      }
       ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);
         if (m.req_id && callbacks.current.has(m.req_id)) {
@@ -272,21 +283,14 @@ export function useDerivEngine(appId: string, token: string, target: string) {
         attempts++;
         setStatus("reconnecting");
         log("ws", `Socket closed — reconnecting in ${Math.min(attempts * 2, 10)}s`);
-        retry = setTimeout(connect, Math.min(attempts * 2000, 10000));
+        retry = setTimeout(() => void connect(), Math.min(attempts * 2000, 10000));
       };
     };
     const onTargetTick = (d: number) => {
       digitsRef.current = [...digitsRef.current.slice(-199), d];
       setDigits(digitsRef.current);
-      const p = pending.current;
-      if (p && !p.live && digitsRef.current.length > p.startCount) {
-        const won = evaluateDigit(p.type, d, p.barrier);
-        const profit = won ? Math.round(p.stake * payoutRatio(p.type, p.barrier) * 100) / 100 : -p.stake;
-        settle(won, profit, d);
-        return;
-      }
       const { running, mode, settings } = st.current;
-      if (!running || mode !== "auto" && mode !== "demo" || pending.current || Date.now() < cooldownUntil.current) return;
+      if (!running || mode !== "auto" || !st.current.account || pending.current || Date.now() < cooldownUntil.current) return;
       setBotState("SCANNING");
       const sig = detectSignal(digitsRef.current, settings);
       if (sig) {
@@ -294,12 +298,12 @@ export function useDerivEngine(appId: string, token: string, target: string) {
         placeTrade(sig.type, sig.barrier ?? settings.barrier);
       }
     };
-    connect();
+    void connect();
     return () => { stop = true; clearTimeout(retry); wsRef.current?.close(); };
-  }, [appId, token, target, log, settle, placeTrade]);
+  }, [appId, token, accountId, target, log, settle, placeTrade]);
 
   return {
-    status, quotes, digits, logs, account, demoBalance, stats, currentStake, running, botState, mode, settings,
+    status, accounts, quotes, digits, logs, account, stats, currentStake, running, botState, mode, settings,
     setMode, setSettings: (s: Settings) => { setSettings(s); if (!pending.current) setCurrentStake(s.stake); },
     start: () => { setRunning(true); setBotState("SCANNING"); log("info", `Bot STARTED · ${st.current.mode.toUpperCase()} · ${st.current.settings.strategy}`); },
     stop: () => { setRunning(false); setBotState("IDLE"); log("info", "Bot STOPPED"); },

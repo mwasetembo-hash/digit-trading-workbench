@@ -103,7 +103,7 @@ function Dashboard() {
   useEffect(() => {
     try {
       const c = JSON.parse(localStorage.getItem(LS) || "{}");
-      if (c.appId) setAppId(c.appId);
+      if (c.appId && !/^\d+$/.test(c.appId)) setAppId(c.appId);
       if (c.token) setToken(c.token);
       if (c.accountId) setAccountId(c.accountId);
       if (c.token) setAutoStart(true);
