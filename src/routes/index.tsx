@@ -405,7 +405,10 @@ function Dashboard() {
         setAvailable(null);
       }
     })();
-    return () => { cancelled = true; marketReady.current = null; };
+    return () => {
+      cancelled = true;
+      marketReady.current = null;
+    };
   }, [symbol, status]);
 
   const runScan = async (selectEntry = false) => {
@@ -427,9 +430,17 @@ function Dashboard() {
           style: "ticks",
         });
         const p = (h.history.prices as number[]).map(Number);
-        const s = scanningKind === "HIGHER_LOWER"
-          ? higherLowerEntry(p, offset, ticksEq, minConf)
-          : kindSignal(scanningKind, p, decimals, { digit, offset, hi, lo, ticks: ticksEq, sensitivity });
+        const s =
+          scanningKind === "HIGHER_LOWER"
+            ? higherLowerEntry(p, offset, ticksEq, minConf)
+            : kindSignal(scanningKind, p, decimals, {
+                digit,
+                offset,
+                hi,
+                lo,
+                ticks: ticksEq,
+                sensitivity,
+              });
         rows.push({
           symbol: i.symbol,
           name: i.name,
@@ -444,13 +455,20 @@ function Dashboard() {
     scanLock.current = false;
     setScanning(false);
     if (selectEntry && autoRef.current && client.current === c) {
-      const best = rows.filter((r) => r.dir !== "—" && r.conf >= Math.max(60, minConf)
-        && (mode === "SIGNAL" || (mode === "SIDE_A" ? r.dir === "UP" : r.dir === "DOWN")))
+      const best = rows
+        .filter(
+          (r) =>
+            r.dir !== "—" &&
+            r.conf >= Math.max(60, minConf) &&
+            (mode === "SIGNAL" || (mode === "SIDE_A" ? r.dir === "UP" : r.dir === "DOWN")),
+        )
         .sort((a, b) => b.conf + b.trend - (a.conf + a.trend))[0];
       if (best) {
         if (best.symbol !== symbolRef.current) marketReady.current = null;
         setSymbol(best.symbol);
-        addLog(`Entry scan selected ${best.name} · ${best.dir} · ${best.conf}% historical signal; awaiting live confirmation`);
+        addLog(
+          `Entry scan selected ${best.name} · ${best.dir} · ${best.conf}% historical signal; awaiting live confirmation`,
+        );
       } else addLog("Entry scan: no qualifying market — waiting");
     }
     addLog(`Scan done: ${rows.length} instruments ranked`);
@@ -881,8 +899,15 @@ function Dashboard() {
       })),
     );
   const burstOffsetSettings = () =>
-    fireMany(offsetSettingsBatch(def.types, def.sides, duration, unit,
-      kind === "HIGHER_LOWER" ? [offsetBarrier(offset)] : undefined));
+    fireMany(
+      offsetSettingsBatch(
+        def.types,
+        def.sides,
+        duration,
+        unit,
+        kind === "HIGHER_LOWER" ? [offsetBarrier(offset)] : undefined,
+      ),
+    );
   const sideSpec = (side: 0 | 1): FireSpec => {
     const sgn = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
     const barrier =
@@ -907,7 +932,12 @@ function Dashboard() {
 
   useEffect(() => {
     if (!auto || busy || status !== "on") return;
-    if (scanLock.current || marketReady.current !== symbol || Date.now() - lastLiveTick.current > 15000) return;
+    if (
+      scanLock.current ||
+      marketReady.current !== symbol ||
+      Date.now() - lastLiveTick.current > 15000
+    )
+      return;
     if (net <= -maxLoss) {
       setAuto(false);
       addLog("Stopped: loss limit reached");
@@ -941,7 +971,8 @@ function Dashboard() {
       }
     };
     if (sig.side === null) {
-      if (kind === "HIGHER_LOWER" && Date.now() - lastEntryScan.current >= 30000) void runScan(true);
+      if (kind === "HIGHER_LOWER" && Date.now() - lastEntryScan.current >= 30000)
+        void runScan(true);
       return wait(sig.note);
     }
     if (minConf > 0 && sig.confidence < minConf)
@@ -1090,7 +1121,12 @@ function Dashboard() {
     <div className="relative isolate min-h-screen font-mono text-foreground">
       <MatrixBackground />
       <header className="terminal-header sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <a href="#digit-studio" className="rounded-sm border border-border px-3 py-1.5 font-mono text-xs hover:border-primary hover:text-primary">DIGIT STUDIO ↓</a>
+        <a
+          href="#digit-studio"
+          className="rounded-sm border border-border px-3 py-1.5 font-mono text-xs hover:border-primary hover:text-primary"
+        >
+          DIGIT STUDIO ↓
+        </a>
         <h1 className="text-glow min-w-0 break-words text-base font-bold sm:text-xl">
           MWASE KING JAGUAR <span className="text-primary">HACKING BOT</span>
         </h1>
@@ -1782,13 +1818,19 @@ function Dashboard() {
                   onClick={() => void burstOffsetSettings()}
                   className="h-auto min-h-12 w-full whitespace-normal rounded-md border border-primary px-3 py-3 font-bold text-primary disabled:opacity-40"
                 >
-                  <Zap size={16} className="shrink-0" /> {kind === "HIGHER_LOWER" ? `BOTH ${offsetBarrier(offset)} · 2 ORDERS` : "ALL ±0.5 SETTINGS · 4 ORDERS"}
+                  <Zap size={16} className="shrink-0" />{" "}
+                  {kind === "HIGHER_LOWER"
+                    ? `BOTH ${offsetBarrier(offset)} · 2 ORDERS`
+                    : "ALL ±0.5 SETTINGS · 4 ORDERS"}
                 </Button>
                 <div className="text-xs text-muted-foreground">
-                  {kind === "HIGHER_LOWER" ? `${def.sides[0]} ${offsetBarrier(offset)} · ${def.sides[1]} ${offsetBarrier(offset)}` : `${def.sides[0]} +0.5 / −0.5 · ${def.sides[1]} +0.5 / −0.5`}
+                  {kind === "HIGHER_LOWER"
+                    ? `${def.sides[0]} ${offsetBarrier(offset)} · ${def.sides[1]} ${offsetBarrier(offset)}`
+                    : `${def.sides[0]} +0.5 / −0.5 · ${def.sides[1]} +0.5 / −0.5`}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Total stake: {((kind === "HIGHER_LOWER" ? 2 : 4) * stake).toFixed(2)} {account?.currency ?? ""} · {duration}
+                  Total stake: {((kind === "HIGHER_LOWER" ? 2 : 4) * stake).toFixed(2)}{" "}
+                  {account?.currency ?? ""} · {duration}
                   {unit} each · independent Deriv settlement
                   {burstOpen > 0 ? ` · ${burstOpen} open` : ""}
                 </div>

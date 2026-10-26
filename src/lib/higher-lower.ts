@@ -4,7 +4,8 @@ export const HIGHER_LOWER_OFFSET = 0.61;
 
 /** Relative barriers keep their sign for both CALL and PUT. */
 export function offsetBarrier(offset: number): string {
-  if (!Number.isFinite(offset) || offset === 0) throw new Error("Enter a finite, non-zero barrier offset");
+  if (!Number.isFinite(offset) || offset === 0)
+    throw new Error("Enter a finite, non-zero barrier offset");
   return offset > 0 ? `+${offset}` : String(offset);
 }
 
@@ -32,6 +33,9 @@ export function higherLowerEntry(prices: number[], offset: number, ticks: number
   const note = `${side === 0 ? "Higher" : "Lower"} ${offsetBarrier(offset)} · ${historical}% historical expiry checks · ${signal.note}`;
   const last = prices.at(-1);
   const previous = prices.at(-4);
-  const agrees = last !== undefined && previous !== undefined && (side === 0 ? last > previous : last < previous);
+  const agrees =
+    last !== undefined &&
+    previous !== undefined &&
+    (side === 0 ? last > previous : last < previous);
   return { side: agrees && confidence >= Math.max(60, minimum) ? side : null, confidence, note };
 }
