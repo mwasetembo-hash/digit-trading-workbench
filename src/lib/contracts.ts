@@ -1,6 +1,7 @@
 // Deriv contract catalog, instrument catalog, and per-contract signals.
 import { computeSignal, ema } from "./deriv";
 import { runsSignal } from "./runs";
+import { higherLowerEntry } from "./higher-lower";
 
 export type Kind =
   | "RUNS"
@@ -264,6 +265,7 @@ export function kindSignal(
 ): KindSignal {
   if (prices.length < 60) return { side: null, confidence: 0, note: "Collecting ticks…" };
   const base = computeSignal(prices);
+  if (kind === "HIGHER_LOWER") return higherLowerEntry(prices, opts.offset, opts.ticks);
   if (kind === "RUNS") {
     const r = runsSignal(prices, opts.ticks, opts.sensitivity ?? 3);
     return { side: r.side, confidence: r.confidence, note: r.note };
@@ -289,7 +291,6 @@ export function kindSignal(
   }
   if (
     kind === "RISE_FALL" ||
-    kind === "HIGHER_LOWER" ||
     kind === "ASIANS" ||
     kind === "RESET" ||
     kind === "TICK_HL" ||

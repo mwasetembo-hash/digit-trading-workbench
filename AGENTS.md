@@ -16,3 +16,4 @@
 - Tag session trades with the executing account and demo status so strategy comparisons never mix accounts or real-money results.
 - Dispatch paired buys without per-leg retries and coordinate companion exits only when Deriv confirms sellability; broker execution is not atomic and results must remain independently confirmed.
 - Build offset-setting batches in browser-safe paired-execution helpers with explicit barriers and shared duration; this keeps batch inputs testable and independent of presentation state.
+- Evaluate Higher/Lower entries with the shared browser-safe expiry-offset filter for both market ranking and live entry; the scanner and execution must agree on the signed barrier and entry criteria.
