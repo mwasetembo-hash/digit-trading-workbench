@@ -113,6 +113,7 @@ function Dashboard() {
   const lastEntryScan = useRef(0);
   const marketReady = useRef<string | null>(null);
   const lastLiveTick = useRef(0);
+  const consumedTick = useRef(0);
   const autoRef = useRef(false);
   const [hi, setHi] = useState(0.5);
   const [lo, setLo] = useState(-0.5);
@@ -152,6 +153,10 @@ function Dashboard() {
   const addLog = (m: string) =>
     setLog((l) => [`${new Date().toLocaleTimeString()} ${m}`, ...l].slice(0, 80));
   const def = CONTRACTS[kind];
+  const offsetLabel = Number.isFinite(offset) ? `${offset >= 0 ? "+" : ""}${offset}` : "—";
+  const scanConfig = JSON.stringify([kind, offset, duration, unit, mode, minConf, account?.loginid]);
+  const scanConfigRef = useRef(scanConfig);
+  scanConfigRef.current = scanConfig;
   const inst = instruments.find((i) => i.symbol === symbol);
   const decimals = inst?.pip ? Math.max(0, Math.round(-Math.log10(inst.pip))) : 2;
 
@@ -399,10 +404,11 @@ function Dashboard() {
       }
       try {
         const cf = await c.send({ contracts_for: symbol });
+        if (cancelled) return;
         const list = (cf.contracts_for?.available ?? []) as any[];
         setAvailable(list.length ? new Set(list.map((x) => String(x.contract_type))) : null);
       } catch {
-        setAvailable(null);
+        if (!cancelled) setAvailable(null);
       }
     })();
     return () => {
@@ -418,10 +424,11 @@ function Dashboard() {
     lastEntryScan.current = Date.now();
     setScanning(true);
     const scanningKind = kind;
+    const config = scanConfig;
     const rows: ScanRow[] = [];
     const list = instruments.filter((i) => i.open !== false);
     for (const i of list) {
-      if (client.current !== c || (selectEntry && !autoRef.current)) break;
+      if (client.current !== c || scanConfigRef.current !== config || (selectEntry && !autoRef.current)) break;
       try {
         const h = await c.send({
           ticks_history: i.symbol,
@@ -454,7 +461,7 @@ function Dashboard() {
     }
     scanLock.current = false;
     setScanning(false);
-    if (selectEntry && autoRef.current && client.current === c) {
+    if (selectEntry && autoRef.current && client.current === c && scanConfigRef.current === config) {
       const best = rows
         .filter(
           (r) =>
@@ -899,6 +906,7 @@ function Dashboard() {
       })),
     );
   const burstOffsetSettings = () =>
+    !Number.isFinite(offset) || offset === 0 ? setError("Enter a finite, non-zero barrier offset") :
     fireMany(
       offsetSettingsBatch(
         def.types,
@@ -909,7 +917,6 @@ function Dashboard() {
       ),
     );
   const sideSpec = (side: 0 | 1): FireSpec => {
-    const sgn = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
     const barrier =
       def.barrier === "digit"
         ? String(side === 1 && kind === "OVER_UNDER" ? doubleDigit : digit)
@@ -935,6 +942,7 @@ function Dashboard() {
     if (
       scanLock.current ||
       marketReady.current !== symbol ||
+      lastLiveTick.current <= consumedTick.current ||
       Date.now() - lastLiveTick.current > 15000
     )
       return;
@@ -1003,6 +1011,7 @@ function Dashboard() {
       streak.current = r > 0 ? 0 : r < 0 ? streak.current + 1 : streak.current;
       curStake.current = Math.min(stake, maxStake); // fixed stake — no martingale
     };
+    consumedTick.current = lastLiveTick.current;
     if (autoBurst && burstable) {
       if (inflightTotal.current > 0) return;
       setBusy(true);
@@ -1820,12 +1829,12 @@ function Dashboard() {
                 >
                   <Zap size={16} className="shrink-0" />{" "}
                   {kind === "HIGHER_LOWER"
-                    ? `BOTH ${offsetBarrier(offset)} · 2 ORDERS`
+                    ? `BOTH ${offsetLabel} · 2 ORDERS`
                     : "ALL ±0.5 SETTINGS · 4 ORDERS"}
                 </Button>
                 <div className="text-xs text-muted-foreground">
                   {kind === "HIGHER_LOWER"
-                    ? `${def.sides[0]} ${offsetBarrier(offset)} · ${def.sides[1]} ${offsetBarrier(offset)}`
+                    ? `${def.sides[0]} ${offsetLabel} · ${def.sides[1]} ${offsetLabel}`
                     : `${def.sides[0]} +0.5 / −0.5 · ${def.sides[1]} +0.5 / −0.5`}
                 </div>
                 <div className="text-xs text-muted-foreground">
