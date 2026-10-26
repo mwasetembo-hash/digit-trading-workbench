@@ -4,9 +4,10 @@ export function offsetSettingsBatch(
   sides: readonly [string, string],
   duration: number,
   unit: "t" | "s" | "m",
+  offsets: readonly string[] = ["+0.5", "-0.5"],
 ) {
   return types.flatMap((ct, side) =>
-    ["+0.5", "-0.5"].map((barrier) => ({
+    offsets.map((barrier) => ({
       ct,
       barrier,
       label: `${sides[side]} ${barrier}`,

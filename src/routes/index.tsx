@@ -33,6 +33,7 @@ import terminalEmblem from "@/assets/terminal-emblem.jpg";
 import { ExecutionConsole } from "@/components/ExecutionConsole";
 import { balanceStakeCap, stakeProtection, demoStrategyStats } from "@/lib/trading-session";
 import { canCloseCompanion, dispatchTogether, offsetSettingsBatch } from "@/lib/paired-execution";
+import { HIGHER_LOWER_OFFSET, higherLowerEntry, offsetBarrier } from "@/lib/higher-lower";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -107,7 +108,13 @@ function Dashboard() {
   const [digit, setDigit] = useState(5);
   const [doubleDigit, setDoubleDigit] = useState(5);
   const [autoDouble, setAutoDouble] = useState(false);
-  const [offset, setOffset] = useState(0.5);
+  const [offset, setOffset] = useState(HIGHER_LOWER_OFFSET);
+  const scanLock = useRef(false);
+  const lastEntryScan = useRef(0);
+  const marketReady = useRef<string | null>(null);
+  const lastLiveTick = useRef(0);
+  const consumedTick = useRef(0);
+  const autoRef = useRef(false);
   const [hi, setHi] = useState(0.5);
   const [lo, setLo] = useState(-0.5);
   const [minConf, setMinConf] = useState(0);
@@ -131,6 +138,7 @@ function Dashboard() {
   const orderLock = useRef(false);
   const [lossStreakStop, setLossStreakStop] = useState(3);
   const [auto, setAuto] = useState(false);
+  autoRef.current = auto;
   const [busy, setBusy] = useState(false);
   const [trades, setTrades] = useState<Trade[]>([]);
   const [log, setLog] = useState<string[]>([]);
@@ -145,6 +153,18 @@ function Dashboard() {
   const addLog = (m: string) =>
     setLog((l) => [`${new Date().toLocaleTimeString()} ${m}`, ...l].slice(0, 80));
   const def = CONTRACTS[kind];
+  const offsetLabel = Number.isFinite(offset) ? `${offset >= 0 ? "+" : ""}${offset}` : "—";
+  const scanConfig = JSON.stringify([
+    kind,
+    offset,
+    duration,
+    unit,
+    mode,
+    minConf,
+    account?.loginid,
+  ]);
+  const scanConfigRef = useRef(scanConfig);
+  scanConfigRef.current = scanConfig;
   const inst = instruments.find((i) => i.symbol === symbol);
   const decimals = inst?.pip ? Math.max(0, Math.round(-Math.log10(inst.pip))) : 2;
 
@@ -160,6 +180,7 @@ function Dashboard() {
 
   // Digit contracts need ticks
   useEffect(() => {
+    if (kind === "HIGHER_LOWER") setOffset(HIGHER_LOWER_OFFSET);
     if (def.digits) {
       setUnit("t");
       setDuration((d) => Math.min(10, Math.max(1, d)));
@@ -261,7 +282,7 @@ function Dashboard() {
   };
   const setup = directional ? liveSetups[setupId] : null;
   // Directional contracts trade ONLY the single trend-confirmed pattern setup.
-  if (setup) {
+  if (setup && kind !== "HIGHER_LOWER") {
     sig.side = setup.side;
     sig.confidence = setup.confidence;
     sig.note = setup.note;
@@ -330,8 +351,10 @@ function Dashboard() {
         addLog(`Symbols list error: ${e.message} — using built-in list`);
       }
       c.on("tick", (m) => {
-        if (m.tick?.symbol === undefined || m.tick.symbol === symbolRef.current)
+        if (m.tick?.symbol === symbolRef.current && marketReady.current === symbolRef.current) {
+          lastLiveTick.current = Date.now();
           setPrices((p) => [...p, Number(m.tick.quote)].slice(-500));
+        }
       });
       setStatus("on");
       addLog(`Connected ${acc.account_id} (${isVirtual ? "DEMO" : "REAL"})`);
@@ -357,6 +380,9 @@ function Dashboard() {
   useEffect(() => {
     const c = client.current;
     if (status !== "on" || !c) return;
+    let cancelled = false;
+    marketReady.current = null;
+    lastLiveTick.current = 0;
     (async () => {
       if (tickSub.current) await c.send({ forget: tickSub.current }).catch(() => {});
       tickSub.current = null;
@@ -368,29 +394,54 @@ function Dashboard() {
           end: "latest",
           style: "ticks",
         });
+        if (cancelled) return;
         setPrices((h.history.prices as number[]).map(Number));
         const r = await c.send({ ticks: symbol, subscribe: 1 });
+        if (cancelled) {
+          if (r.subscription?.id) void c.send({ forget: r.subscription.id }).catch(() => {});
+          return;
+        }
         tickSub.current = r.subscription?.id ?? null;
+        marketReady.current = symbol;
+        if (r.tick?.quote != null) {
+          lastLiveTick.current = Date.now();
+          setPrices((p) => [...p, Number(r.tick.quote)].slice(-500));
+        }
       } catch (e: any) {
         addLog(`Ticks error on ${symbol}: ${e.message}`);
       }
       try {
         const cf = await c.send({ contracts_for: symbol });
+        if (cancelled) return;
         const list = (cf.contracts_for?.available ?? []) as any[];
         setAvailable(list.length ? new Set(list.map((x) => String(x.contract_type))) : null);
       } catch {
-        setAvailable(null);
+        if (!cancelled) setAvailable(null);
       }
     })();
+    return () => {
+      cancelled = true;
+      marketReady.current = null;
+    };
   }, [symbol, status]);
 
-  const runScan = async () => {
+  const runScan = async (selectEntry = false) => {
     const c = client.current;
-    if (!c) return;
+    if (!c || scanLock.current) return;
+    scanLock.current = true;
+    lastEntryScan.current = Date.now();
     setScanning(true);
+    const scanningKind = kind;
+    const config = scanConfig;
     const rows: ScanRow[] = [];
     const list = instruments.filter((i) => i.open !== false);
     for (const i of list) {
+      if (
+        client.current !== c ||
+        scanConfigRef.current !== config ||
+        (selectEntry && !autoRef.current)
+      )
+        break;
       try {
         const h = await c.send({
           ticks_history: i.symbol,
@@ -399,19 +450,52 @@ function Dashboard() {
           style: "ticks",
         });
         const p = (h.history.prices as number[]).map(Number);
-        const s = computeSignal(p);
+        const s =
+          scanningKind === "HIGHER_LOWER"
+            ? higherLowerEntry(p, offset, ticksEq, minConf)
+            : kindSignal(scanningKind, p, decimals, {
+                digit,
+                offset,
+                hi,
+                lo,
+                ticks: ticksEq,
+                sensitivity,
+              });
         rows.push({
           symbol: i.symbol,
           name: i.name,
           group: i.group,
           trend: trendStrength(p),
           conf: s.confidence,
-          dir: s.dir === "CALL" ? "UP" : s.dir === "PUT" ? "DOWN" : "—",
+          dir: s.side === 0 ? "UP" : s.side === 1 ? "DOWN" : "—",
         });
         setScan([...rows].sort((a, b) => b.conf + b.trend - (a.conf + a.trend)));
       } catch {}
     }
+    scanLock.current = false;
     setScanning(false);
+    if (
+      selectEntry &&
+      autoRef.current &&
+      client.current === c &&
+      scanConfigRef.current === config
+    ) {
+      const best = rows
+        .filter(
+          (r) =>
+            r.dir !== "—" &&
+            r.conf >= Math.max(60, minConf) &&
+            (mode === "SIGNAL" || (mode === "SIDE_A" ? r.dir === "UP" : r.dir === "DOWN")),
+        )
+        .sort((a, b) => b.conf + b.trend - (a.conf + a.trend))[0];
+      if (best) {
+        if (best.symbol !== symbolRef.current) marketReady.current = null;
+        setSymbol(best.symbol);
+        addLog(
+          `Entry scan selected ${best.name} · ${best.dir} · ${best.conf}% historical signal; awaiting live confirmation`,
+        );
+      } else addLog("Entry scan: no qualifying market — waiting");
+    }
     addLog(`Scan done: ${rows.length} instruments ranked`);
   };
 
@@ -437,6 +521,8 @@ function Dashboard() {
       errs.push("Under digit must be 0-9");
     if (kind === "RUNS" && !/^(R_|1HZ)/.test(symbol))
       errs.push("Only Ups/Downs works on Volatility indices (R_ / 1s)");
+    if (def.barrier === "offset" && (!Number.isFinite(offset) || offset === 0))
+      errs.push("Barrier offset must be finite and non-zero");
     if (prices.length < 20) errs.push("Waiting for live ticks");
     return errs;
   };
@@ -505,7 +591,7 @@ function Dashboard() {
         }
         const sgn = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
         if (def.barrier === "digit") req["barrier"] = String(sideDigit);
-        if (def.barrier === "offset") req["barrier"] = sgn(offset);
+        if (def.barrier === "offset") req["barrier"] = offsetBarrier(offset);
         if (def.barrier === "range") {
           req["barrier"] = sgn(hi);
           req["barrier2"] = sgn(lo);
@@ -838,14 +924,23 @@ function Dashboard() {
       })),
     );
   const burstOffsetSettings = () =>
-    fireMany(offsetSettingsBatch(def.types, def.sides, duration, unit));
+    !Number.isFinite(offset) || offset === 0
+      ? setError("Enter a finite, non-zero barrier offset")
+      : fireMany(
+          offsetSettingsBatch(
+            def.types,
+            def.sides,
+            duration,
+            unit,
+            kind === "HIGHER_LOWER" ? [offsetBarrier(offset)] : undefined,
+          ),
+        );
   const sideSpec = (side: 0 | 1): FireSpec => {
-    const sgn = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
     const barrier =
       def.barrier === "digit"
         ? String(side === 1 && kind === "OVER_UNDER" ? doubleDigit : digit)
         : def.barrier === "offset"
-          ? sgn(offset)
+          ? offsetBarrier(offset)
           : undefined;
     return {
       ct: def.types[side],
@@ -863,6 +958,13 @@ function Dashboard() {
 
   useEffect(() => {
     if (!auto || busy || status !== "on") return;
+    if (
+      scanLock.current ||
+      marketReady.current !== symbol ||
+      lastLiveTick.current <= consumedTick.current ||
+      Date.now() - lastLiveTick.current > 15000
+    )
+      return;
     if (net <= -maxLoss) {
       setAuto(false);
       addLog("Stopped: loss limit reached");
@@ -895,7 +997,11 @@ function Dashboard() {
         addLog(`Waiting: ${why}`);
       }
     };
-    if (sig.side === null) return wait("collecting ticks");
+    if (sig.side === null) {
+      if (kind === "HIGHER_LOWER" && Date.now() - lastEntryScan.current >= 30000)
+        void runScan(true);
+      return wait(sig.note);
+    }
     if (minConf > 0 && sig.confidence < minConf)
       return wait(`confidence ${sig.confidence}% below your minimum ${minConf}%`);
     if (brainGate && (!brain || brain.side !== sig.side))
@@ -924,6 +1030,7 @@ function Dashboard() {
       streak.current = r > 0 ? 0 : r < 0 ? streak.current + 1 : streak.current;
       curStake.current = Math.min(stake, maxStake); // fixed stake — no martingale
     };
+    consumedTick.current = lastLiveTick.current;
     if (autoBurst && burstable) {
       if (inflightTotal.current > 0) return;
       setBusy(true);
@@ -958,6 +1065,12 @@ function Dashboard() {
     autoDouble,
     autoBurst,
     def.single,
+    kind,
+    symbol,
+    offset,
+    duration,
+    unit,
+    scanning,
   ]);
 
   const startAuto = () => {
@@ -973,7 +1086,9 @@ function Dashboard() {
       return;
     }
     curStake.current = stake;
+    autoRef.current = true;
     setAuto(true);
+    if (kind === "HIGHER_LOWER") void runScan(true);
     addLog(`Autopilot ON (${def.label})`);
   };
 
@@ -1034,7 +1149,12 @@ function Dashboard() {
     <div className="relative isolate min-h-screen font-mono text-foreground">
       <MatrixBackground />
       <header className="terminal-header sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <a href="#digit-studio" className="rounded-sm border border-border px-3 py-1.5 font-mono text-xs hover:border-primary hover:text-primary">DIGIT STUDIO ↓</a>
+        <a
+          href="#digit-studio"
+          className="rounded-sm border border-border px-3 py-1.5 font-mono text-xs hover:border-primary hover:text-primary"
+        >
+          DIGIT STUDIO ↓
+        </a>
         <h1 className="text-glow min-w-0 break-words text-base font-bold sm:text-xl">
           MWASE KING JAGUAR <span className="text-primary">HACKING BOT</span>
         </h1>
@@ -1726,13 +1846,19 @@ function Dashboard() {
                   onClick={() => void burstOffsetSettings()}
                   className="h-auto min-h-12 w-full whitespace-normal rounded-md border border-primary px-3 py-3 font-bold text-primary disabled:opacity-40"
                 >
-                  <Zap size={16} className="shrink-0" /> ALL ±0.5 SETTINGS · 4 ORDERS
+                  <Zap size={16} className="shrink-0" />{" "}
+                  {kind === "HIGHER_LOWER"
+                    ? `BOTH ${offsetLabel} · 2 ORDERS`
+                    : "ALL ±0.5 SETTINGS · 4 ORDERS"}
                 </Button>
                 <div className="text-xs text-muted-foreground">
-                  {def.sides[0]} +0.5 / −0.5 · {def.sides[1]} +0.5 / −0.5
+                  {kind === "HIGHER_LOWER"
+                    ? `${def.sides[0]} ${offsetLabel} · ${def.sides[1]} ${offsetLabel}`
+                    : `${def.sides[0]} +0.5 / −0.5 · ${def.sides[1]} +0.5 / −0.5`}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Total stake: {(4 * stake).toFixed(2)} {account?.currency ?? ""} · {duration}
+                  Total stake: {((kind === "HIGHER_LOWER" ? 2 : 4) * stake).toFixed(2)}{" "}
+                  {account?.currency ?? ""} · {duration}
                   {unit} each · independent Deriv settlement
                   {burstOpen > 0 ? ` · ${burstOpen} open` : ""}
                 </div>
@@ -1792,7 +1918,7 @@ function Dashboard() {
             <Button
               variant="ghost"
               disabled={status !== "on" || scanning}
-              onClick={runScan}
+              onClick={() => void runScan()}
               className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground disabled:opacity-40"
             >
               {scanning ? `Scanning… ${scan.length}` : "Scan all markets"}
