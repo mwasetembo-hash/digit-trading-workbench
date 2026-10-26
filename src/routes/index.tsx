@@ -1,4 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { DigitStudio } from "@/components/DigitStudio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_APP_ID,
@@ -1033,12 +1034,7 @@ function Dashboard() {
     <div className="relative isolate min-h-screen font-mono text-foreground">
       <MatrixBackground />
       <header className="terminal-header sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <Link
-          to="/digits"
-          className="rounded-sm border border-border px-3 py-1.5 font-mono text-xs hover:border-primary hover:text-primary"
-        >
-          DIGIT STUDIO →
-        </Link>
+        <a href="#digit-studio" className="rounded-sm border border-border px-3 py-1.5 font-mono text-xs hover:border-primary hover:text-primary">DIGIT STUDIO ↓</a>
         <h1 className="text-glow min-w-0 break-words text-base font-bold sm:text-xl">
           MWASE KING JAGUAR <span className="text-primary">HACKING BOT</span>
         </h1>
@@ -2025,6 +2021,7 @@ function Dashboard() {
         </label>
         <DiagnosePanel error={error} log={log} appId={appId} />
       </main>
+      <DigitStudio />
     </div>
   );
 }
