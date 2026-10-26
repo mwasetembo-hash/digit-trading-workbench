@@ -154,7 +154,15 @@ function Dashboard() {
     setLog((l) => [`${new Date().toLocaleTimeString()} ${m}`, ...l].slice(0, 80));
   const def = CONTRACTS[kind];
   const offsetLabel = Number.isFinite(offset) ? `${offset >= 0 ? "+" : ""}${offset}` : "—";
-  const scanConfig = JSON.stringify([kind, offset, duration, unit, mode, minConf, account?.loginid]);
+  const scanConfig = JSON.stringify([
+    kind,
+    offset,
+    duration,
+    unit,
+    mode,
+    minConf,
+    account?.loginid,
+  ]);
   const scanConfigRef = useRef(scanConfig);
   scanConfigRef.current = scanConfig;
   const inst = instruments.find((i) => i.symbol === symbol);
@@ -428,7 +436,12 @@ function Dashboard() {
     const rows: ScanRow[] = [];
     const list = instruments.filter((i) => i.open !== false);
     for (const i of list) {
-      if (client.current !== c || scanConfigRef.current !== config || (selectEntry && !autoRef.current)) break;
+      if (
+        client.current !== c ||
+        scanConfigRef.current !== config ||
+        (selectEntry && !autoRef.current)
+      )
+        break;
       try {
         const h = await c.send({
           ticks_history: i.symbol,
@@ -461,7 +474,12 @@ function Dashboard() {
     }
     scanLock.current = false;
     setScanning(false);
-    if (selectEntry && autoRef.current && client.current === c && scanConfigRef.current === config) {
+    if (
+      selectEntry &&
+      autoRef.current &&
+      client.current === c &&
+      scanConfigRef.current === config
+    ) {
       const best = rows
         .filter(
           (r) =>
@@ -906,16 +924,17 @@ function Dashboard() {
       })),
     );
   const burstOffsetSettings = () =>
-    !Number.isFinite(offset) || offset === 0 ? setError("Enter a finite, non-zero barrier offset") :
-    fireMany(
-      offsetSettingsBatch(
-        def.types,
-        def.sides,
-        duration,
-        unit,
-        kind === "HIGHER_LOWER" ? [offsetBarrier(offset)] : undefined,
-      ),
-    );
+    !Number.isFinite(offset) || offset === 0
+      ? setError("Enter a finite, non-zero barrier offset")
+      : fireMany(
+          offsetSettingsBatch(
+            def.types,
+            def.sides,
+            duration,
+            unit,
+            kind === "HIGHER_LOWER" ? [offsetBarrier(offset)] : undefined,
+          ),
+        );
   const sideSpec = (side: 0 | 1): FireSpec => {
     const barrier =
       def.barrier === "digit"
