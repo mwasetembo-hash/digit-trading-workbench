@@ -108,7 +108,7 @@ function Dashboard() {
   const [digit, setDigit] = useState(5);
   const [doubleDigit, setDoubleDigit] = useState(5);
   const [autoDouble, setAutoDouble] = useState(false);
-  const [offset, setOffset] = useState(0.5);
+  const [offset, setOffset] = useState(HIGHER_LOWER_OFFSET);
   const scanLock = useRef(false);
   const lastEntryScan = useRef(0);
   const marketReady = useRef<string | null>(null);
@@ -156,7 +156,6 @@ function Dashboard() {
   const decimals = inst?.pip ? Math.max(0, Math.round(-Math.log10(inst.pip))) : 2;
 
   useEffect(() => {
-    if (kind === "HIGHER_LOWER") setOffset(HIGHER_LOWER_OFFSET);
     try {
       const c = JSON.parse(localStorage.getItem(LS) || "{}");
       if (c.appId && !/^\d+$/.test(c.appId)) setAppId(c.appId);
@@ -168,6 +167,7 @@ function Dashboard() {
 
   // Digit contracts need ticks
   useEffect(() => {
+    if (kind === "HIGHER_LOWER") setOffset(HIGHER_LOWER_OFFSET);
     if (def.digits) {
       setUnit("t");
       setDuration((d) => Math.min(10, Math.max(1, d)));
