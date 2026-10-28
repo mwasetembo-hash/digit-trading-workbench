@@ -21,6 +21,7 @@ import {
 } from "@/lib/contracts";
 import { DiagnosePanel } from "@/components/DiagnosePanel";
 import { BrainPanel } from "@/components/BrainPanel";
+import { RegimePanel } from "@/components/RegimePanel";
 import { MatrixBackground } from "@/components/MatrixBackground";
 import type { BrainVerdict } from "@/lib/brain-providers";
 import { runsSignal } from "@/lib/runs";
@@ -2099,6 +2100,7 @@ function Dashboard() {
           </div>
         </section>
 
+        <RegimePanel prices={prices} symbol={symbol} />
         <BrainPanel
           sides={def.sides}
           onVerdict={(v) => {
